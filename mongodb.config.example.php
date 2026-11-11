@@ -5,4 +5,5 @@ return [
     'database' => 'IoTWheatherStation',
     'collection' => 'IoTWheatherStation',
     'apiToken' => getenv('TOKEN') ?: '',
+    'deleteToken' => getenv('DELETE_TOKEN') ?: '',
 ];

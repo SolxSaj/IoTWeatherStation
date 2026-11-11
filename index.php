@@ -1,7 +1,21 @@
 <?php
+$forwardedHttps = ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+$directHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+session_set_cookie_params([
+    'httponly' => true,
+    'secure' => $forwardedHttps || $directHttps,
+    'samesite' => 'Lax',
+]);
+session_start();
+$_SESSION['csrf_token'] ??= bin2hex(random_bytes(32));
+$csrfToken = $_SESSION['csrf_token'];
+$deleteNotice = $_SESSION['delete_notice'] ?? null;
+unset($_SESSION['delete_notice']);
+
 $records = [];
 $devices = [];
 $deviceNames = [];
+$deleteEnabled = false;
 $selectedDevice = '';
 $selectedFromDate = $_GET['from'] ?? '';
 $selectedToDate = $_GET['to'] ?? '';
@@ -25,6 +39,9 @@ if ($selectedFromDate !== '' && (!$fromDate || $fromDate->format('Y-m-d') !== $s
 
 try {
     require __DIR__ . '/includes/db.php';
+    $settings = getMongoSettings();
+    $deleteToken = $settings['deleteToken'] ?? '';
+    $deleteEnabled = is_string($deleteToken) && strlen($deleteToken) >= 32;
     $collection = getWeatherCollection();
     $typeMap = ['root' => 'array', 'document' => 'array', 'array' => 'array'];
     $readingFilter = ['temp' => ['$type' => 'number'], 'timestamp' => ['$type' => 'date']];
@@ -113,6 +130,9 @@ try {
         <?php if ($dateFilterError): ?>
             <p class="empty-state" role="alert"><?= htmlspecialchars($dateFilterError, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>
+        <?php if (is_string($deleteNotice) && $deleteNotice !== ''): ?>
+            <p class="delete-notice" role="status"><?= htmlspecialchars($deleteNotice, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif; ?>
 
         <section class="metrics-grid">
             <article class="metric-card accent-blue">
@@ -171,12 +191,15 @@ try {
                 <p class="empty-state">No hay lecturas para los filtros seleccionados.</p>
             <?php else: ?>
                 <div class="records-list" role="table" aria-label="Lecturas recientes">
-                    <div class="records-list-header" role="row">
+                    <div class="records-list-header<?= $deleteEnabled ? ' has-delete-action' : '' ?>" role="row">
                         <span role="columnheader">Fecha</span>
                         <span role="columnheader">Dispositivo</span>
                         <span role="columnheader">Temperatura</span>
                         <span role="columnheader">Humedad</span>
                         <span role="columnheader">Presión</span>
+                        <?php if ($deleteEnabled): ?>
+                            <span role="columnheader">Acciones</span>
+                        <?php endif; ?>
                     </div>
                     <div class="records-list-body" role="rowgroup">
                         <?php foreach ($records as $record): ?>
@@ -187,8 +210,9 @@ try {
                                 : 'Fecha no disponible';
                             $recordDeviceId = (string) (int) ($record['idDevice'] ?? 0);
                             $recordDeviceName = $deviceNames[$recordDeviceId] ?? 'Dispositivo';
+                            $recordObjectId = isset($record['_id']) ? (string) $record['_id'] : '';
                             ?>
-                            <article class="record-card" role="row">
+                            <article class="record-card<?= $deleteEnabled ? ' has-delete-action' : '' ?>" role="row">
                                 <span class="record-date" role="cell"><?= htmlspecialchars($recordedAt, ENT_QUOTES, 'UTF-8') ?></span>
                                 <span class="record-device" role="cell">
                                     <?= htmlspecialchars($recordDeviceName, ENT_QUOTES, 'UTF-8') ?>
@@ -197,6 +221,18 @@ try {
                                 <strong class="record-value" role="cell"><?= number_format((float) ($record['temp'] ?? 0), 1) ?>°C</strong>
                                 <strong class="record-value" role="cell"><?= number_format((float) ($record['humity'] ?? 0), 1) ?>%</strong>
                                 <strong class="record-value" role="cell"><?= number_format((float) ($record['pressure'] ?? 0), 1) ?></strong>
+                                <?php if ($deleteEnabled): ?>
+                                    <span class="record-action" role="cell">
+                                        <?php if ($recordObjectId !== ''): ?>
+                                            <button
+                                                class="delete-trigger"
+                                                type="button"
+                                                data-record-id="<?= htmlspecialchars($recordObjectId, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-device-name="<?= htmlspecialchars($recordDeviceName . ' #' . $recordDeviceId, ENT_QUOTES, 'UTF-8') ?>"
+                                            >Eliminar</button>
+                                        <?php endif; ?>
+                                    </span>
+                                <?php endif; ?>
                             </article>
                         <?php endforeach; ?>
                     </div>
@@ -204,5 +240,42 @@ try {
             <?php endif; ?>
         </section>
     </div>
+    <?php if ($deleteEnabled): ?>
+        <dialog class="delete-dialog" id="delete-dialog" aria-labelledby="delete-dialog-title">
+            <form method="post" action="api/delete-reading.php" id="delete-form">
+                <h2 id="delete-dialog-title">Eliminar lectura</h2>
+                <p>Vas a eliminar la lectura de <strong id="delete-device-name"></strong>. Esta acción no se puede deshacer.</p>
+                <input type="hidden" name="record_id" id="delete-record-id">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="device" value="<?= htmlspecialchars($selectedDevice, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="from" value="<?= htmlspecialchars($selectedFromDate, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="to" value="<?= htmlspecialchars($selectedToDate, ENT_QUOTES, 'UTF-8') ?>">
+                <label class="delete-token-field" for="delete-token">Clave de eliminación
+                    <input type="password" name="delete_token" id="delete-token" minlength="32" autocomplete="current-password" required>
+                </label>
+                <div class="delete-dialog-actions">
+                    <button class="clear-filter" type="button" data-close-delete>Cancelar</button>
+                    <button class="delete-trigger" type="submit">Eliminar lectura</button>
+                </div>
+            </form>
+        </dialog>
+        <script>
+            const deleteDialog = document.getElementById('delete-dialog');
+            const deleteRecordId = document.getElementById('delete-record-id');
+            const deleteDeviceName = document.getElementById('delete-device-name');
+            const deleteTokenInput = document.getElementById('delete-token');
+
+            document.querySelectorAll('.delete-trigger[data-record-id]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    deleteRecordId.value = button.dataset.recordId;
+                    deleteDeviceName.textContent = button.dataset.deviceName;
+                    deleteDialog.showModal();
+                    deleteTokenInput.focus();
+                });
+            });
+
+            document.querySelector('[data-close-delete]').addEventListener('click', () => deleteDialog.close());
+        </script>
+    <?php endif; ?>
 </body>
 </html>

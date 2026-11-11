@@ -193,6 +193,10 @@ h1 {
     gap: 16px;
 }
 
+.has-delete-action {
+    grid-template-columns: minmax(130px, 1.1fr) minmax(140px, 1.3fr) repeat(3, minmax(90px, 1fr)) minmax(100px, 0.8fr);
+}
+
 .records-list-header {
     padding: 0 0 10px;
     border-bottom: 2px solid var(--line);
@@ -221,6 +225,84 @@ h1 {
     font-size: 0.95rem;
 }
 
+.record-action {
+    display: flex;
+    justify-content: flex-start;
+}
+
+.delete-trigger {
+    min-height: 36px;
+    border: 1px solid #dc2626;
+    border-radius: 6px;
+    padding: 7px 10px;
+    background: #fff;
+    color: #b91c1c;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.delete-trigger:hover {
+    background: #fef2f2;
+}
+
+.delete-notice {
+    margin: 0 0 20px;
+    border-left: 3px solid var(--blue);
+    padding: 10px 12px;
+    background: #eff6ff;
+    color: var(--primary);
+}
+
+.delete-dialog {
+    width: min(440px, calc(100vw - 32px));
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px;
+    color: var(--primary);
+}
+
+.delete-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.55);
+}
+
+.delete-dialog h2 {
+    margin: 0 0 12px;
+    font-size: 1.25rem;
+}
+
+.delete-dialog p {
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.delete-token-field {
+    display: grid;
+    gap: 7px;
+    margin: 18px 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.delete-token-field input {
+    min-height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font: inherit;
+}
+
+.delete-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.delete-dialog-actions .clear-filter {
+    min-height: 36px;
+}
+
 .empty-state {
     color: var(--muted);
     font-size: 1rem;
@@ -236,6 +318,10 @@ h1 {
 
     .records-list-header {
         font-size: 0.7rem;
+    }
+
+    .has-delete-action {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 

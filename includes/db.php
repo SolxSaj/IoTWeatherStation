@@ -38,6 +38,13 @@ function getMongoSettings(): array
         $settings['apiToken'] = $settings['apiToken'] ?? '';
     }
 
+    $environmentDeleteToken = getenv('DELETE_TOKEN');
+    if (is_string($environmentDeleteToken) && trim($environmentDeleteToken) !== '') {
+        $settings['deleteToken'] = $environmentDeleteToken;
+    } else {
+        $settings['deleteToken'] = $settings['deleteToken'] ?? '';
+    }
+
     return $settings;
 }
 
