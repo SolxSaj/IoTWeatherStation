@@ -10,9 +10,10 @@ function respondJson(int $status, array $body): never
     exit;
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-    header('Allow: POST');
-    respondJson(405, ['error' => 'Método no permitido. Usa POST.']);
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+if (!in_array($method, ['GET', 'POST'], true)) {
+    header('Allow: GET, POST');
+    respondJson(405, ['error' => 'Método no permitido. Usa GET o POST.']);
 }
 
 try {
@@ -38,6 +39,25 @@ try {
         || !preg_match('/^Bearer\s+(.+)$/i', trim($authorization), $tokenMatch)
         || !hash_equals($expectedToken, trim($tokenMatch[1]))) {
         respondJson(401, ['error' => 'Token de autorización inválido o ausente.']);
+    }
+
+    if ($method === 'GET') {
+        $deviceId = filter_var($_GET['idDevice'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($deviceId === false) {
+            respondJson(422, ['error' => 'idDevice debe ser un entero positivo.']);
+        }
+
+        $collection = getWeatherCollection();
+        $typeMap = ['root' => 'array', 'document' => 'array', 'array' => 'array'];
+        $device = $collection->findOne(
+            ['idDevice' => $deviceId, 'descripcion' => ['$type' => 'string']],
+            ['projection' => ['_id' => 0, 'idDevice' => 1], 'typeMap' => $typeMap]
+        );
+        if (!is_array($device)) {
+            respondJson(404, ['ok' => true, 'exists' => false]);
+        }
+
+        respondJson(200, ['ok' => true, 'exists' => true, 'idDevice' => (int) $device['idDevice']]);
     }
 
     $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));

@@ -61,13 +61,54 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/readings.php" `
 
 `idDevice`, `temp`, `humity`, and `pressure` are required. `timestamp` defaults to the current UTC time. The server assigns `idLecture` with an atomic counter initialized from the largest existing reading ID, so do not include it in the request. The endpoint rejects device IDs without a descriptive device record and returns HTTP `201` when the reading is stored. Use HTTPS when exposing the endpoint beyond local development.
 
+## Validate a device
+
+Use the same Bearer token to check whether a device is registered:
+
+```powershell
+$headers = @{ Authorization = "Bearer <your-local-api-token>" }
+Invoke-RestMethod -Uri "http://localhost:8000/api/readings.php?idDevice=1" `
+	-Method Get -Headers $headers
+```
+
+`idDevice` is required and must be a positive integer. A registered device returns HTTP `200` with `{"ok":true,"exists":true,"idDevice":1}`; an unregistered device returns HTTP `404` with `{"ok":true,"exists":false}`. This endpoint does not return sensor readings.
+
+## Manage devices
+
+Both device endpoints use the same Bearer token as the readings API and store device metadata in the configured collection. Device IDs are supplied by the client. `descripcion` is required and must contain 1 to 200 characters.
+
+Register a device with `POST /api/create-device.php`:
+
+```powershell
+$headers = @{ Authorization = "Bearer <your-local-api-token>" }
+$body = @{ idDevice = 2; descripcion = "Sensor exterior" } | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8000/api/create-device.php" `
+	-Method Post -Headers $headers -ContentType "application/json" -Body $body
+```
+
+Update a registered device's description with `PUT /api/update-device.php`:
+
+```powershell
+$body = @{ idDevice = 2; descripcion = "Sensor jardín" } | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8000/api/update-device.php" `
+	-Method Put -Headers $headers -ContentType "application/json" -Body $body
+```
+
+Creation returns HTTP `201`; an already registered ID returns `409`. Updating returns HTTP `200`, or `404` if no device metadata exists for that ID. A successful response includes the device's `idDevice` and `descripcion`.
+
 Deleting a reading from the dashboard requires the separate `DELETE_TOKEN`. The delete endpoint also validates a session CSRF token and only removes documents that match a reading's shape.
 
 ## Project structure
 
 - `index.php` - Main dashboard page
-- `api/readings.php` - Authenticated reading ingestion endpoint
+- `api/readings.php` - Authenticated reading ingestion (`POST`) and device query (`GET`) endpoint
+- `api/create-device.php` - Authenticated device registration (`POST`)
+- `api/update-device.php` - Authenticated device update (`PUT`)
 - `api/delete-reading.php` - Protected reading deletion endpoint
+- `api/device-common.php` - Shared device API authorization and input validation
+- `docs/API.md` - Complete reference for the available endpoints
 - `includes/db.php` - MongoDB connection helper
 - `mongodb.config.example.php` - Safe MongoDB config template
 - `mongodb.config.local.php` - Local MongoDB credentials (not committed)
