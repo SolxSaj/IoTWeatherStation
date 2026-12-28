@@ -109,6 +109,19 @@ try {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Estación meteorológica</title>
     <link rel="stylesheet" href="assets/style.css">
+    <script>
+        (() => {
+            try {
+                const savedTheme = localStorage.getItem('weather-theme');
+                const theme = savedTheme === 'dark' || savedTheme === 'light'
+                    ? savedTheme
+                    : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+                document.documentElement.dataset.theme = theme;
+            } catch (error) {
+                document.documentElement.dataset.theme = 'light';
+            }
+        })();
+    </script>
 </head>
 <body>
     <div class="container">
@@ -117,11 +130,17 @@ try {
                 <p class="eyebrow">Monitor IoT</p>
                 <h1>Estación meteorológica</h1>
             </div>
-            <?php if ($databaseError): ?>
-                <div class="status-pill status-error">MongoDB desconectada</div>
-            <?php else: ?>
-                <div class="status-pill"><span class="dot"></span>MongoDB conectada</div>
-            <?php endif; ?>
+            <div class="topbar-actions">
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a modo nocturno" title="Cambiar tema">
+                    <span class="theme-toggle-icon" aria-hidden="true">🌙</span>
+                    <span class="theme-toggle-label">Modo nocturno</span>
+                </button>
+                <?php if ($databaseError): ?>
+                    <div class="status-pill status-error">MongoDB desconectada</div>
+                <?php else: ?>
+                    <div class="status-pill"><span class="dot"></span>MongoDB conectada</div>
+                <?php endif; ?>
+            </div>
         </header>
 
         <?php if ($databaseError): ?>
@@ -277,5 +296,31 @@ try {
             document.querySelector('[data-close-delete]').addEventListener('click', () => deleteDialog.close());
         </script>
     <?php endif; ?>
+    <script>
+        const themeToggle = document.getElementById('theme-toggle');
+        const themeToggleIcon = themeToggle.querySelector('.theme-toggle-icon');
+        const themeToggleLabel = themeToggle.querySelector('.theme-toggle-label');
+
+        const updateThemeToggle = (theme) => {
+            const isDark = theme === 'dark';
+            themeToggleIcon.textContent = isDark ? '☀️' : '🌙';
+            themeToggleLabel.textContent = isDark ? 'Modo diurno' : 'Modo nocturno';
+            themeToggle.setAttribute('aria-label', isDark ? 'Cambiar a modo diurno' : 'Cambiar a modo nocturno');
+            themeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+        };
+
+        updateThemeToggle(document.documentElement.dataset.theme);
+
+        themeToggle.addEventListener('click', () => {
+            const nextTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.theme = nextTheme;
+            try {
+                localStorage.setItem('weather-theme', nextTheme);
+            } catch (error) {
+                // Theme still changes for this session if storage is unavailable.
+            }
+            updateThemeToggle(nextTheme);
+        });
+    </script>
 </body>
 </html>
