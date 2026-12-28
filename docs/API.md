@@ -239,7 +239,7 @@ Cuerpo:
 }
 ```
 
-Cada notificación marca el dispositivo en línea y actualiza `ultimaNotificacion`. Si pasan más de tres minutos sin notificaciones, la siguiente consulta `GET /api/readings.php?idDevice=2` devuelve `enLinea: false` y persiste el cambio. Para que el estado se mantenga actualizado, se recomienda enviar una notificación cada minuto. Si el dispositivo no está registrado, la ruta devuelve `404 Not Found`.
+Cada notificación marca el dispositivo en línea y actualiza `ultimaNotificacion`. Un proceso de fondo revisa el estado cada cinco segundos y guarda `enLinea: false` cuando pasan más de tres minutos sin notificaciones; la consulta `GET /api/readings.php?idDevice=2` también reconcilia el estado. Para que el dispositivo se mantenga en línea, se recomienda enviar una notificación cada minuto. Si el dispositivo no está registrado, la ruta devuelve `404 Not Found`.
 
 Una notificación aceptada devuelve `200 OK`:
 

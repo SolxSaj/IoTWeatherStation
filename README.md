@@ -35,6 +35,14 @@ php -S localhost:8000
 
 5. Open the browser at `http://localhost:8000`.
 
+For automatic offline detection during local development, start the worker in a second terminal:
+
+```powershell
+php scripts/device-presence-worker.php
+```
+
+The Docker deployment starts this worker and Apache together under Supervisor.
+
 ## Receive readings
 
 Set `TOKEN` and `DELETE_TOKEN` in Render (each at least 32 characters). For local development, set them in `mongodb.config.local.php`. Generate each secret locally with:
@@ -98,7 +106,7 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/update-device.php" `
 
 For updates, send `idDevice` and at least one of `descripcion`, `status`, or `enLinea`. `status` must be a boolean (`$true` for active, `$false` for inactive); status and connectivity may be updated together. Creation returns HTTP `201`; an already registered ID returns `409`. Updating returns HTTP `200`, or `404` if no device metadata exists for that ID.
 New devices are registered as active by default (`status: true`).
-New devices start offline (`enLinea: false`). Send a heartbeat to `/api/device-heartbeat.php` every minute; if no heartbeat arrives for three minutes, the next device check returns and stores `enLinea: false`.
+New devices start offline (`enLinea: false`). Send a heartbeat to `/api/device-heartbeat.php` every minute. A background worker checks every five seconds and stores `enLinea: false` when a device has not notified in the last three minutes.
 
 Deleting a reading from the dashboard requires the separate `DELETE_TOKEN`. The delete endpoint also validates a session CSRF token and only removes documents that match a reading's shape.
 
