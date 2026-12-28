@@ -21,10 +21,11 @@ La ruta para eliminar lecturas usa un mecanismo distinto: sesión del dashboard,
 | `GET` | `/api/readings.php?idDevice={id}` | Comprueba si existe el dispositivo | Bearer |
 | `POST` | `/api/readings.php` | Registra una lectura | Bearer |
 | `POST` | `/api/create-device.php` | Registra un dispositivo | Bearer |
-| `PUT` | `/api/update-device.php` | Actualiza la descripción de un dispositivo | Bearer |
+| `PUT` | `/api/update-device.php` | Actualiza descripción, estado o conectividad | Bearer |
+| `POST` | `/api/device-heartbeat.php` | Notifica que el dispositivo sigue en línea | Bearer |
 | `POST` | `/api/delete-reading.php` | Elimina una lectura desde el formulario del dashboard | Sesión, CSRF y clave de eliminación |
 
-Las respuestas de las primeras cuatro operaciones son JSON. La eliminación es una acción del dashboard que redirige de vuelta a `index.php` con un aviso en la sesión.
+Las respuestas de las primeras cinco operaciones son JSON. La eliminación es una acción del dashboard que redirige de vuelta a `index.php` con un aviso en la sesión.
 
 ## Comprobar un dispositivo
 
@@ -41,11 +42,13 @@ Si existe el dispositivo:
 {
   "ok": true,
   "exists": true,
-  "idDevice": 1
+  "idDevice": 1,
+  "status": true,
+  "enLinea": false
 }
 ```
 
-Devuelve `200 OK`. Si no existe, devuelve `404 Not Found`:
+Devuelve `200 OK`. `enLinea` es `true` mientras haya una notificación en los últimos tres minutos. Si venció ese plazo, la respuesta devuelve `false` y guarda ese estado en el registro del dispositivo. Si no existe el dispositivo, devuelve `404 Not Found`:
 
 ```json
 {
@@ -137,7 +140,7 @@ Cuerpo:
 }
 ```
 
-El cliente proporciona `idDevice` (entero positivo). `descripcion` es obligatoria, debe tener entre 1 y 200 caracteres y se recortan los espacios al inicio y al final. También se aceptan formularios `application/x-www-form-urlencoded` y `multipart/form-data`.
+El cliente proporciona `idDevice` (entero positivo). `descripcion` es obligatoria, debe tener entre 1 y 200 caracteres y se recortan los espacios al inicio y al final. `status` es opcional, debe ser booleano y por defecto es `true` (activo); también puede enviarse como `false` para dar de alta un dispositivo inactivo. `enLinea` se inicializa siempre en `false` hasta que el dispositivo notifique que está activo. También se aceptan formularios `application/x-www-form-urlencoded` y `multipart/form-data`.
 
 Si se registra correctamente, devuelve `201 Created`:
 
@@ -146,7 +149,9 @@ Si se registra correctamente, devuelve `201 Created`:
   "ok": true,
   "device": {
     "idDevice": 2,
-    "descripcion": "Sensor exterior"
+    "descripcion": "Sensor exterior",
+    "status": true,
+    "enLinea": false
   }
 }
 ```
@@ -176,11 +181,20 @@ Cuerpo:
 ```json
 {
   "idDevice": 2,
-  "descripcion": "Sensor jardín"
+  "status": false
 }
 ```
 
-Se requiere el ID y la nueva descripción. La ruta actualiza `descripcion`; no cambia el ID ni crea el dispositivo si no existe. Solo acepta JSON.
+Se requiere `idDevice` y al menos uno de los campos a actualizar:
+
+| Campo | Requerido | Validación |
+| --- | --- | --- |
+| `descripcion` | No | Texto de 1 a 200 caracteres |
+| `status` | No | Booleano JSON: `true` para activo y `false` para inactivo |
+| `enLinea` | No | Booleano JSON; `true` registra una notificación de inicio y `false` marca el dispositivo fuera de línea |
+
+Se puede enviar uno o varios campos a la vez. La ruta no cambia el ID ni crea el dispositivo si no existe. Solo acepta JSON.
+Al actualizar `enLinea` a `true`, también se registra la hora de la notificación; el estado pasa a `false` al consultar el dispositivo después de tres minutos sin otra notificación.
 
 Si se actualiza correctamente, devuelve `200 OK`:
 
@@ -189,21 +203,63 @@ Si se actualiza correctamente, devuelve `200 OK`:
   "ok": true,
   "device": {
     "idDevice": 2,
-    "descripcion": "Sensor jardín"
+    "status": false
   }
 }
 ```
 
 Si no existe el registro, devuelve `404 Not Found`.
+La respuesta incluye `idDevice` y los campos que se enviaron para actualizar.
 
 Ejemplo con PowerShell:
 
 ```powershell
 $headers = @{ Authorization = "Bearer <token>" }
-$body = @{ idDevice = 2; descripcion = "Sensor jardín" } | ConvertTo-Json
+$body = @{ idDevice = 2; status = $false } | ConvertTo-Json
 
 Invoke-RestMethod -Uri "http://localhost:8000/api/update-device.php" `
     -Method Put -Headers $headers -ContentType "application/json" -Body $body
+```
+
+## Notificar que un dispositivo sigue en línea
+
+El dispositivo debe llamar a esta ruta periódicamente mientras esté funcionando. Al iniciar también puede notificar el arranque con `PUT /api/update-device.php` enviando `enLinea: true`.
+
+```http
+POST /api/device-heartbeat.php
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+Cuerpo:
+
+```json
+{
+  "idDevice": 2
+}
+```
+
+Cada notificación marca el dispositivo en línea y actualiza `ultimaNotificacion`. Si pasan más de tres minutos sin notificaciones, la siguiente consulta `GET /api/readings.php?idDevice=2` devuelve `enLinea: false` y persiste el cambio. Para que el estado se mantenga actualizado, se recomienda enviar una notificación cada minuto. Si el dispositivo no está registrado, la ruta devuelve `404 Not Found`.
+
+Una notificación aceptada devuelve `200 OK`:
+
+```json
+{
+  "ok": true,
+  "idDevice": 2,
+  "enLinea": true,
+  "ultimaNotificacion": "2026-12-28T20:30:00+00:00"
+}
+```
+
+Ejemplo con PowerShell:
+
+```powershell
+$headers = @{ Authorization = "Bearer <token>" }
+$body = @{ idDevice = 2 } | ConvertTo-Json
+
+Invoke-RestMethod -Uri "http://localhost:8000/api/device-heartbeat.php" `
+    -Method Post -Headers $headers -ContentType "application/json" -Body $body
 ```
 
 ## Eliminar una lectura
@@ -230,7 +286,7 @@ La clave de eliminación debe tener al menos 32 caracteres. Para obtener el toke
 
 ## Respuestas de error comunes
 
-Las cuatro operaciones JSON pueden devolver:
+Las operaciones JSON pueden devolver:
 
 | Estado | Significado |
 | --- | --- |

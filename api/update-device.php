@@ -11,12 +11,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'PUT') {
 
 try {
     require_once __DIR__ . '/../includes/db.php';
+    require_once __DIR__ . '/../includes/device-status.php';
     authorizeDeviceApi();
 
-    $device = validateDevicePayload(readDevicePayload('PUT'));
+    $device = validateDeviceUpdatePayload(readDevicePayload('PUT'));
+    $updates = $device;
+    unset($updates['idDevice']);
+    if (($updates['enLinea'] ?? false) === true) {
+        $updates['ultimaNotificacion'] = getDeviceNotificationTimestamp();
+    }
+
     $result = getWeatherCollection()->updateOne(
         ['idDevice' => $device['idDevice'], 'descripcion' => ['$type' => 'string']],
-        ['$set' => ['descripcion' => $device['descripcion']]]
+        ['$set' => $updates]
     );
 
     if ($result->getMatchedCount() === 0) {

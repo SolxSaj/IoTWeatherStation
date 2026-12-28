@@ -18,6 +18,7 @@ if (!in_array($method, ['GET', 'POST'], true)) {
 
 try {
     require __DIR__ . '/../includes/db.php';
+    require_once __DIR__ . '/../includes/device-status.php';
     $settings = getMongoSettings();
     $expectedToken = $settings['apiToken'] ?? '';
 
@@ -51,13 +52,20 @@ try {
         $typeMap = ['root' => 'array', 'document' => 'array', 'array' => 'array'];
         $device = $collection->findOne(
             ['idDevice' => $deviceId, 'descripcion' => ['$type' => 'string']],
-            ['projection' => ['_id' => 0, 'idDevice' => 1], 'typeMap' => $typeMap]
+            ['projection' => ['idDevice' => 1, 'status' => 1, 'enLinea' => 1, 'ultimaNotificacion' => 1], 'typeMap' => $typeMap]
         );
         if (!is_array($device)) {
             respondJson(404, ['ok' => true, 'exists' => false]);
         }
 
-        respondJson(200, ['ok' => true, 'exists' => true, 'idDevice' => (int) $device['idDevice']]);
+        $isOnline = isDeviceOnline($collection, $device);
+        respondJson(200, [
+            'ok' => true,
+            'exists' => true,
+            'idDevice' => (int) $device['idDevice'],
+            'status' => $device['status'] ?? true,
+            'enLinea' => $isOnline,
+        ]);
     }
 
     $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));

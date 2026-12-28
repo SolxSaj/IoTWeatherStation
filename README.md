@@ -87,16 +87,18 @@ Invoke-RestMethod -Uri "http://localhost:8000/api/create-device.php" `
 	-Method Post -Headers $headers -ContentType "application/json" -Body $body
 ```
 
-Update a registered device's description with `PUT /api/update-device.php`:
+Update a registered device's description or status with `PUT /api/update-device.php`:
 
 ```powershell
-$body = @{ idDevice = 2; descripcion = "Sensor jardín" } | ConvertTo-Json
+$body = @{ idDevice = 2; status = $false } | ConvertTo-Json
 
 Invoke-RestMethod -Uri "http://localhost:8000/api/update-device.php" `
 	-Method Put -Headers $headers -ContentType "application/json" -Body $body
 ```
 
-Creation returns HTTP `201`; an already registered ID returns `409`. Updating returns HTTP `200`, or `404` if no device metadata exists for that ID. A successful response includes the device's `idDevice` and `descripcion`.
+For updates, send `idDevice` and at least one of `descripcion`, `status`, or `enLinea`. `status` must be a boolean (`$true` for active, `$false` for inactive); status and connectivity may be updated together. Creation returns HTTP `201`; an already registered ID returns `409`. Updating returns HTTP `200`, or `404` if no device metadata exists for that ID.
+New devices are registered as active by default (`status: true`).
+New devices start offline (`enLinea: false`). Send a heartbeat to `/api/device-heartbeat.php` every minute; if no heartbeat arrives for three minutes, the next device check returns and stores `enLinea: false`.
 
 Deleting a reading from the dashboard requires the separate `DELETE_TOKEN`. The delete endpoint also validates a session CSRF token and only removes documents that match a reading's shape.
 
@@ -106,8 +108,10 @@ Deleting a reading from the dashboard requires the separate `DELETE_TOKEN`. The 
 - `api/readings.php` - Authenticated reading ingestion (`POST`) and device query (`GET`) endpoint
 - `api/create-device.php` - Authenticated device registration (`POST`)
 - `api/update-device.php` - Authenticated device update (`PUT`)
+- `api/device-heartbeat.php` - Authenticated device heartbeat (`POST`)
 - `api/delete-reading.php` - Protected reading deletion endpoint
 - `api/device-common.php` - Shared device API authorization and input validation
+- `includes/device-status.php` - Device heartbeat and online timeout helpers
 - `docs/API.md` - Complete reference for the available endpoints
 - `includes/db.php` - MongoDB connection helper
 - `mongodb.config.example.php` - Safe MongoDB config template

@@ -62,12 +62,63 @@ function readDevicePayload(string $method): array
 
 function validateDevicePayload(array $payload): array
 {
+    $device = [
+        'idDevice' => validateDeviceId($payload),
+        'descripcion' => validateDeviceDescription($payload['descripcion'] ?? null),
+    ];
+    $device['status'] = array_key_exists('status', $payload)
+        ? validateDeviceStatus($payload['status'])
+        : true;
+
+    return $device;
+}
+
+function validateDeviceUpdatePayload(array $payload): array
+{
+    $device = ['idDevice' => validateDeviceId($payload)];
+    if (array_key_exists('descripcion', $payload)) {
+        $device['descripcion'] = validateDeviceDescription($payload['descripcion']);
+    }
+
+    if (array_key_exists('status', $payload)) {
+        $device['status'] = validateDeviceStatus($payload['status']);
+    }
+
+    if (array_key_exists('enLinea', $payload)) {
+        if (!is_bool($payload['enLinea'])) {
+            respondDeviceJson(422, ['error' => 'enLinea debe ser un valor booleano.']);
+        }
+        $device['enLinea'] = $payload['enLinea'];
+    }
+
+    if (count($device) === 1) {
+        respondDeviceJson(422, ['error' => 'Incluye descripcion, status o enLinea para actualizar.']);
+    }
+
+    return $device;
+}
+
+function validateDeviceId(array $payload): int
+{
     $deviceId = filter_var($payload['idDevice'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($deviceId === false) {
         respondDeviceJson(422, ['error' => 'idDevice debe ser un entero positivo.']);
     }
 
-    $description = $payload['descripcion'] ?? null;
+    return (int) $deviceId;
+}
+
+function validateDeviceStatus($status): bool
+{
+    if (!is_bool($status)) {
+        respondDeviceJson(422, ['error' => 'status debe ser un valor booleano.']);
+    }
+
+    return $status;
+}
+
+function validateDeviceDescription($description): string
+{
     if (!is_string($description)) {
         respondDeviceJson(422, ['error' => 'descripcion debe ser texto de 1 a 200 caracteres.']);
     }
@@ -78,5 +129,5 @@ function validateDevicePayload(array $payload): array
         respondDeviceJson(422, ['error' => 'descripcion debe ser texto de 1 a 200 caracteres.']);
     }
 
-    return ['idDevice' => $deviceId, 'descripcion' => $description];
+    return $description;
 }

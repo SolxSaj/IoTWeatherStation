@@ -23,6 +23,7 @@ try {
         respondDeviceJson(409, ['error' => 'Ya existe un dispositivo registrado con ese idDevice.']);
     }
 
+    $device['enLinea'] = false;
     $collection->insertOne($device);
     respondDeviceJson(201, ['ok' => true, 'device' => $device]);
 } catch (Throwable $error) {
